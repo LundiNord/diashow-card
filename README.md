@@ -39,3 +39,12 @@ In the visual editor, **Browse media** opens the Home Assistant media browser: o
 | `shuffle` | `false` | Random order, reshuffled every round |
 
 Tap the left third of the card to go back, or anywhere else to go forward. New files in the folder are picked up after each full round.
+
+## Development
+
+```bash
+npm install
+npm test
+```
+
+The tests run the card in a simulated browser with a fake Home Assistant. They also run on GitHub for every pull request.
