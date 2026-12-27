@@ -1,3 +1,5 @@
+<img src="https://raw.githubusercontent.com/LundiNord/diashow-card/main/icon.svg" alt="" width="64" height="64">
+
 # Diashow Card
 
 A simple image slideshow card for Home Assistant dashboards. It crossfades through a media folder or a list of images.
