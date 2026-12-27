@@ -87,6 +87,17 @@ test("rejects invalid options", () => {
   assert.throws(() => card.setConfig({ fade: -1 }), /fade/);
 });
 
+test("uses the defaults for cleared fields", () => {
+  for (const empty of [undefined, null, ""]) {
+    const card = window.document.createElement("diashow-card");
+    card.setConfig({ images: empty, interval: empty, fade: empty, fit: empty, aspect_ratio: empty });
+    const { images, interval, fade, fit, aspect_ratio } = plain(card._config);
+    assert.deepEqual({ images, interval, fade, fit, aspect_ratio }, {
+      images: [], interval: 10, fade: 1, fit: "cover", aspect_ratio: "16/9",
+    });
+  }
+});
+
 test("shows example pictures until a folder or images are set", async () => {
   const view = await showCard({});
   assert.match(view.shown(), /^data:image\/svg/);

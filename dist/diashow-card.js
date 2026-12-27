@@ -85,7 +85,9 @@ class DiashowCard extends HTMLElement {
   }
 
   setConfig(config) {
-    const c = { ...DEFAULTS, ...config };
+    // The editor sends cleared fields as undefined, and an empty YAML value is null.
+    const isSet = ([, value]) => value !== undefined && value !== null && value !== "";
+    const c = { ...DEFAULTS, ...Object.fromEntries(Object.entries(config).filter(isSet)) };
     if (!Array.isArray(c.images)) throw new Error("'images' must be a list");
     if (!(Number(c.interval) >= 1)) throw new Error("'interval' must be at least 1 second");
     if (!(Number(c.fade) >= 0)) throw new Error("'fade' must be 0 or more");
