@@ -225,35 +225,101 @@ class DiashowCard extends HTMLElement {
     return { folder: "", interval: 10 }; // no folder: the picker previews the example pictures
   }
 
-  static getConfigForm() {
-    const labels = {
-      folder: "Media folder",
-      images: "Single images (URL or /local/...)",
-      interval: "Seconds per image",
-      fade: "Fade duration",
-      fit: "Image fit",
-      aspect_ratio: "Aspect ratio",
-      shuffle: "Shuffle",
-    };
-    return {
-      schema: [
-        { name: "folder", selector: { text: {} } },
-        { name: "images", selector: { text: { multiple: true } } },
-        { name: "interval", selector: { number: { min: 1, max: 3600, mode: "box", unit_of_measurement: "s" } } },
-        { name: "fade", selector: { number: { min: 0, max: 5, step: 0.1, unit_of_measurement: "s" } } },
-        { name: "fit", selector: { select: { mode: "dropdown", options: ["cover", "contain"] } } },
-        { name: "aspect_ratio", selector: { text: {} } },
-        { name: "shuffle", selector: { boolean: {} } },
-      ],
-      computeLabel: (field) => labels[field.name],
-      computeHelper: (field) =>
-        field.name === "folder" ? "e.g. media-source://media_source/local/photos" : undefined,
-    };
+  static async getConfigElement() {
+    if (!customElements.get("ha-form")) {
+      // Home Assistant loads its form elements on demand; opening a built-in editor pulls them in.
+      const helpers = await window.loadCardHelpers();
+      const card = await helpers.createCardElement({ type: "entities", entities: [] });
+      await card.constructor.getConfigElement();
+    }
+    return document.createElement("diashow-card-editor");
+  }
+}
+
+const EDITOR_LABELS = {
+  folder: "Media folder",
+  browse: "Browse media",
+  images: "Single images (URL or /local/...)",
+  interval: "Seconds per image",
+  fade: "Fade duration",
+  fit: "Image fit",
+  aspect_ratio: "Aspect ratio",
+  shuffle: "Shuffle",
+};
+const EDITOR_HELPERS = {
+  folder: "e.g. media-source://media_source/local/photos",
+  browse: "Pick a folder, or any image in it to use its folder",
+};
+const EDITOR_SCHEMA = [
+  { name: "folder", selector: { text: {} } },
+  // "directory" makes folders pickable (Home Assistant 2026.8+). Older versions only offer files.
+  { name: "browse", selector: { media: { accept: ["directory", "image/*"] } } },
+  { name: "images", selector: { text: { multiple: true } } },
+  { name: "interval", selector: { number: { min: 1, max: 3600, mode: "box", unit_of_measurement: "s" } } },
+  { name: "fade", selector: { number: { min: 0, max: 5, step: 0.1, unit_of_measurement: "s" } } },
+  { name: "fit", selector: { select: { mode: "dropdown", options: ["cover", "contain"] } } },
+  { name: "aspect_ratio", selector: { text: {} } },
+  { name: "shuffle", selector: { boolean: {} } },
+];
+
+/** The folder of a media picker value: the picked folder itself, or the one containing the picked image. */
+const pickedFolder = ({ media_content_id: id, media_content_type: type, metadata }) =>
+  ((type || "").startsWith("image/") && metadata?.navigateIds?.at(-1)?.media_content_id) || id || "";
+
+/** Visual editor. "browse" exists only in the form; the config keeps the folder as a plain string. */
+class DiashowCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _render() {
+    if (!this._config || !this._hass) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.schema = EDITOR_SCHEMA;
+      this._form.computeLabel = (field) => EDITOR_LABELS[field.name];
+      this._form.computeHelper = (field) => EDITOR_HELPERS[field.name];
+      this._form.addEventListener("value-changed", (ev) => this._changed(ev));
+      this.append(this._form);
+    }
+    const folder = this._config.folder || "";
+    if (folder !== (this._browse?.media_content_id || "")) {
+      this._browse = folder ? { media_content_id: folder, media_content_type: "" } : undefined;
+    }
+    this._form.hass = this._hass;
+    if (this._dataConfig !== this._config) {
+      this._dataConfig = this._config;
+      this._form.data = { ...this._config, browse: this._browse };
+    }
+  }
+
+  _changed(ev) {
+    ev.stopPropagation();
+    const { browse, ...config } = ev.detail.value;
+    if (browse !== this._browse) {
+      config.folder = browse ? pickedFolder(browse) : "";
+      // Keep the location, so the picker reopens where it was left.
+      this._browse = {
+        media_content_id: config.folder,
+        media_content_type: "",
+        metadata: { navigateIds: browse?.metadata?.navigateIds },
+      };
+    }
+    this._config = config;
+    this._render();
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
   }
 }
 
 if (!customElements.get("diashow-card")) {
   customElements.define("diashow-card", DiashowCard);
+  customElements.define("diashow-card-editor", DiashowCardEditor);
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "diashow-card",

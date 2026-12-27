@@ -23,6 +23,8 @@ interval: 10
 shuffle: true
 ```
 
+In the visual editor, **Browse media** opens the Home Assistant media browser: open a folder and pick it. Before Home Assistant 2026.8 folders can't be picked directly, so pick any image in the folder instead.
+
 | Option | Default | Description |
 | --- | --- | --- |
 | `folder` | | Media folder. Subfolders are not included. |
