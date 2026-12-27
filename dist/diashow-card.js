@@ -21,6 +21,23 @@ const DEFAULTS = {
   shuffle: false,
 };
 
+/** Example pictures, shown in the card picker and until a folder or images are set. */
+const demoSlide = (top, bottom, sun, sunX, sunY, far, near) =>
+  "data:image/svg+xml," +
+  encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 160 90">
+    <linearGradient id="s" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>
+    <path fill="url(#s)" d="M0 0h160v90H0z"/>
+    <circle cx="${sunX}" cy="${sunY}" r="9" fill="${sun}"/>
+    <path fill="${far}" d="M0 62 32 36l22 18 30-28 34 32 18-12 24 18v26H0z"/>
+    <path fill="${near}" d="M0 74q40-18 82-4t78-6v26H0z"/>
+  </svg>`);
+const DEMO_IMAGES = [
+  demoSlide("#5aa9e6", "#d7eefc", "#fff3c4", 124, 20, "#6c8ea8", "#4d8b5b"),
+  demoSlide("#5b3a78", "#ff9e6d", "#ffe08a", 52, 40, "#7a4568", "#3b2546"),
+  demoSlide("#0f1b3d", "#3c5488", "#f2f4ff", 118, 18, "#263a66", "#111c38"),
+];
+const DEMO_INTERVAL = 3;
+
 const isMediaSource = (id) => id.startsWith("media-source://");
 
 class DiashowCard extends HTMLElement {
@@ -44,6 +61,10 @@ class DiashowCard extends HTMLElement {
           color: var(--secondary-text-color); pointer-events: none;
         }
         p:empty { display: none; }
+        .demo p {
+          inset: auto 0 0; padding: 6px 12px; font-size: 12px;
+          color: #fff; background: rgba(0, 0, 0, 0.45);
+        }
       </style>
       <ha-card><img alt=""><img alt=""><p></p></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
@@ -62,6 +83,8 @@ class DiashowCard extends HTMLElement {
     if (!(Number(c.interval) >= 1)) throw new Error("'interval' must be at least 1 second");
     if (!(Number(c.fade) >= 0)) throw new Error("'fade' must be 0 or more");
     this._config = c;
+    this._demo = !c.folder && !c.images.some(Boolean);
+    this._card.classList.toggle("demo", this._demo);
     this._card.style.aspectRatio = String(c.aspect_ratio).replace(":", "/");
     this._card.style.setProperty("--fade", `${Number(c.fade)}s`);
     this._imgs.forEach((img) => (img.style.objectFit = c.fit));
@@ -102,7 +125,7 @@ class DiashowCard extends HTMLElement {
   /** Builds the image list. Keeps the old one if the folder can't be read. */
   async _load(run) {
     const { folder, images, shuffle } = this._config;
-    let list = images.filter(Boolean);
+    let list = this._demo ? DEMO_IMAGES : images.filter(Boolean);
     this._error = "";
     if (folder) {
       try {
@@ -121,7 +144,7 @@ class DiashowCard extends HTMLElement {
       }
     }
     if (run !== this._run) return;
-    if (shuffle) {
+    if (shuffle && !this._demo) {
       for (let i = list.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [list[i], list[j]] = [list[j], list[i]];
@@ -152,14 +175,15 @@ class DiashowCard extends HTMLElement {
     }
 
     this._message.textContent = shown
-      ? ""
+      ? (this._demo ? "Example pictures: choose a folder or images" : "")
       : this._error || (this._list.length ? "No image could be loaded" : "No images found");
     if (!shown) {
       this._imgs.forEach((img) => img.classList.remove("active"));
       this._current = undefined;
     }
     this._busy = false;
-    this._timer = setTimeout(() => this._tick(run), (shown ? Number(this._config.interval) : 30) * 1000);
+    const interval = this._demo ? DEMO_INTERVAL : Number(this._config.interval);
+    this._timer = setTimeout(() => this._tick(run), (shown ? interval : 30) * 1000);
   }
 
   async _tick(run) {
@@ -198,7 +222,7 @@ class DiashowCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { folder: "media-source://media_source/local/photos", interval: 10 };
+    return { folder: "", interval: 10 }; // no folder: the picker previews the example pictures
   }
 
   static getConfigForm() {
@@ -222,6 +246,8 @@ class DiashowCard extends HTMLElement {
         { name: "shuffle", selector: { boolean: {} } },
       ],
       computeLabel: (field) => labels[field.name],
+      computeHelper: (field) =>
+        field.name === "folder" ? "e.g. media-source://media_source/local/photos" : undefined,
     };
   }
 }
@@ -233,5 +259,7 @@ if (!customElements.get("diashow-card")) {
     type: "diashow-card",
     name: "Diashow Card",
     description: "Simple image slideshow with crossfade",
+    preview: true,
+    documentationURL: "https://github.com/LundiNord/diashow-card",
   });
 }
