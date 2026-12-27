@@ -29,7 +29,8 @@ In the visual editor, **Browse media** opens the Home Assistant media browser: o
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `folder` | | Media folder. Subfolders are not included. |
+| `folder` | | Media folder |
+| `subfolders` | `false` | Also show images from all subfolders (up to 500 folders) |
 | `images` | `[]` | List of URLs, `/local/...` paths or `media-source://` IDs |
 | `interval` | `10` | Seconds per image |
 | `fade` | `1` | Crossfade in seconds |
