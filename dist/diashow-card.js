@@ -10,6 +10,7 @@
  * fit: cover            # cover | contain
  * aspect_ratio: 16/9
  * shuffle: false
+ * subfolders: false     # also show images from all subfolders
  */
 const DEFAULTS = {
   folder: "",
@@ -19,6 +20,7 @@ const DEFAULTS = {
   fit: "cover",
   aspect_ratio: "16/9",
   shuffle: false,
+  subfolders: false,
 };
 
 /** Example pictures, shown in the card picker and until a folder or images are set. */
@@ -38,6 +40,11 @@ const DEMO_IMAGES = [
 ];
 const DEMO_INTERVAL = 3;
 
+const MAX_FOLDERS = 500; // limit for "subfolders", so a huge library can't flood Home Assistant
+const PARALLEL_REQUESTS = 5;
+
+const isImage = (item) =>
+  item.media_class === "image" || (item.media_content_type || "").startsWith("image/");
 const isMediaSource = (id) => id.startsWith("media-source://");
 
 class DiashowCard extends HTMLElement {
@@ -118,6 +125,7 @@ class DiashowCard extends HTMLElement {
     const run = this._run;
     this._list = [];
     this._index = -1;
+    if (!this._current) this._message.textContent = "Loading…";
     await this._load(run);
     if (run === this._run) this._step(1);
   }
@@ -129,15 +137,7 @@ class DiashowCard extends HTMLElement {
     this._error = "";
     if (folder) {
       try {
-        const result = await this._hass.callWS({
-          type: "media_source/browse_media",
-          media_content_id: folder,
-        });
-        list = list.concat(
-          (result.children || [])
-            .filter((c) => c.media_class === "image" || (c.media_content_type || "").startsWith("image/"))
-            .map((c) => c.media_content_id)
-        );
+        list = list.concat(await this._folderImages(folder, run));
       } catch (err) {
         this._error = `Can't read folder: ${err.message || err}`;
         if (this._list.length) return;
@@ -151,6 +151,48 @@ class DiashowCard extends HTMLElement {
       }
     }
     this._list = list;
+  }
+
+  async _browse(id) {
+    const result = await this._hass.callWS({ type: "media_source/browse_media", media_content_id: id });
+    const children = result.children || [];
+    return {
+      images: children.filter(isImage).map((c) => c.media_content_id),
+      folders: children.filter((c) => !isImage(c) && c.can_expand).map((c) => c.media_content_id),
+      count: children.length,
+    };
+  }
+
+  /** Image ids of the folder, and of everything below it if "subfolders" is on. */
+  async _folderImages(folder, run) {
+    const root = await this._browse(folder);
+    const images = [...root.images];
+    if (this._config.subfolders) {
+      const seen = new Set([folder, ...root.folders]);
+      const queue = [...seen].slice(1, MAX_FOLDERS + 1);
+      let next = 0;
+      while (next < queue.length && run === this._run) {
+        const batch = queue.slice(next, next + PARALLEL_REQUESTS);
+        next += batch.length; // a batch can be short, and adds its own subfolders to the queue
+        // An unreadable subfolder is skipped.
+        const results = await Promise.all(batch.map((id) => this._browse(id).catch(() => undefined)));
+        for (const result of results.filter(Boolean)) {
+          images.push(...result.images);
+          for (const id of result.folders) {
+            if (seen.has(id) || queue.length >= MAX_FOLDERS) continue;
+            seen.add(id);
+            queue.push(id);
+          }
+        }
+      }
+    }
+    if (!images.length && run === this._run) {
+      if (!root.count) this._error = "The folder is empty";
+      else if (!root.folders.length) this._error = "No images in this folder, only other files";
+      else if (this._config.subfolders) this._error = "No images in this folder or its subfolders";
+      else this._error = 'No images in this folder, only subfolders. Turn on "Include subfolders" to show their images.';
+    }
+    return images;
   }
 
   async _step(dir) {
@@ -245,6 +287,7 @@ const EDITOR_LABELS = {
   fit: "Image fit",
   aspect_ratio: "Aspect ratio",
   shuffle: "Shuffle",
+  subfolders: "Include subfolders",
 };
 const EDITOR_HELPERS = {
   folder: "e.g. media-source://media_source/local/photos",
@@ -254,6 +297,7 @@ const EDITOR_SCHEMA = [
   { name: "folder", selector: { text: {} } },
   // "directory" makes folders pickable (Home Assistant 2026.8+). Older versions only offer files.
   { name: "browse", selector: { media: { accept: ["directory", "image/*"] } } },
+  { name: "subfolders", selector: { boolean: {} } },
   { name: "images", selector: { text: { multiple: true } } },
   { name: "interval", selector: { number: { min: 1, max: 3600, mode: "box", unit_of_measurement: "s" } } },
   { name: "fade", selector: { number: { min: 0, max: 5, step: 0.1, unit_of_measurement: "s" } } },
