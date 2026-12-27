@@ -4,6 +4,10 @@ A simple image slideshow card for Home Assistant dashboards. It crossfades throu
 
 ## Installation (HACS)
 
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=LundiNord&repository=diashow-card&category=plugin)
+
+Click the button, add the repository, select **Download**, then reload the browser. Or add it by hand:
+
 1. In HACS, open ⋮ → **Custom repositories**.
 2. Paste the URL of this repository, choose the type **Dashboard**, and add it.
 3. Open **Diashow Card** in HACS, select **Download**, then reload the browser.
